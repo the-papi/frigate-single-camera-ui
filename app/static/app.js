@@ -53,8 +53,8 @@ const state = {
   camera: null,
   mode: 'live',               // 'live' | 'playback'
   cur: now(),                 // playhead (wall time), always in the middle of the timeline
-  span: HOUR,                 // visible timeline span (seconds)
-  view: { start: now() - HOUR / 2, end: now() + HOUR / 2 }, // derived from cur + span, see syncView()
+  span: 24 * HOUR,            // visible timeline span (seconds); TIMELINE_HOURS sets the default
+  view: { start: now() - 12 * HOUR, end: now() + 12 * HOUR }, // derived from cur + span, see syncView()
   win: null,                  // loaded HLS window {camera, start, segs}
   rec: null,                  // {start, camera} while recording a clip
   rate: 1,
@@ -1722,6 +1722,7 @@ async function start() {
   let saved = null;
   try { saved = localStorage.getItem('camera'); } catch {}
   const cam = [saved, ui.default_camera].find((c) => c && cams.includes(c)) || cams[0];
+  if (ui.timeline_hours > 0) setSpan(ui.timeline_hours * HOUR);
   sel.value = cam;
   selectCamera(cam);
 }

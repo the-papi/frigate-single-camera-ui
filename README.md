@@ -38,6 +38,7 @@ Open http://localhost:8000 and sign in with a Frigate account (the `viewer` role
 | `APP_NAME` | `Frigate Cam` | Name in the title bar, login screen and installed app |
 | `APP_SHORT_NAME` | `APP_NAME` | Name under the home screen icon |
 | `DEFAULT_CAMERA` | first enabled camera | Camera selected on first load |
+| `TIMELINE_HOURS` | `24` | Timeline zoom on load, in hours (1 minute – 3 days) |
 | `SESSION_DAYS` | `30` | How long the browser stays signed in (Frigate's `auth.session_length` still applies) |
 
 ### Behind Traefik

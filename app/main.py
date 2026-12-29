@@ -33,6 +33,10 @@ APP_SHORT_NAME = os.environ.get("APP_SHORT_NAME", "").strip() or APP_NAME
 DEFAULT_CAMERA = os.environ.get("DEFAULT_CAMERA", "")
 VERIFY_TLS = os.environ.get("FRIGATE_VERIFY_TLS", "true").lower() not in ("0", "false", "no")
 SESSION_DAYS = int(os.environ.get("SESSION_DAYS", "30"))
+try:
+    TIMELINE_HOURS = float(os.environ.get("TIMELINE_HOURS", "") or 24)
+except ValueError:
+    TIMELINE_HOURS = 24.0
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 
@@ -117,7 +121,7 @@ def clear_session(resp: Response) -> None:
 
 @app.get("/_ui/config")
 async def ui_config():
-    return {"default_camera": DEFAULT_CAMERA}
+    return {"default_camera": DEFAULT_CAMERA, "timeline_hours": TIMELINE_HOURS}
 
 
 @app.post("/_ui/login")
