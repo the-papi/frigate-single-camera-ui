@@ -65,7 +65,10 @@ There is no test suite; see "Verifying changes" below.
   fallback (`?player=native|hls` forces one, `?debug` shows a player event log). Uses
   `master.m3u8` like Frigate's UI. While the video loads, or while scrubbing outside the loaded
   hour, `#preview` shows a still from `/api/<cam>/recordings/<t>/snapshot.jpg`. `playSeq` lets a
-  newer seek cancel a `playAt` still waiting for recordings.
+  newer seek cancel a `playAt` still waiting for recordings. Use `wantsPlay()`, not
+  `video.paused`, for "is it playing": while a seek loads the video is paused but `playPending`
+  says it should play (otherwise a quick second drag / skip ends up stopped). `seekPending`
+  keeps live from pulling `state.cur` back to "now" while a seek from live waits for recordings.
 - **Timeline**: the playhead is always in the middle (`state.view` is derived from `state.cur` +
   `state.span` in `syncView()`). Dragging scrubs (`scrubStart/To/End`: preview seeks inside the
   loaded hour, `playAt` on release). While dragging, only already-buffered video is seeked; once the
@@ -92,16 +95,25 @@ There is no test suite; see "Verifying changes" below.
   a half → ∓10 s via `playAt` (further taps within 700 ms add 10 s each); pinch / wheel zooms
   the `#stage` wrapper with a CSS transform (`zv`, clamped so the picture covers the player),
   drag pans when zoomed, `#zoomReset` chip resets.
+- **Immersive layout** (`body.immersive`, set by `updateImmersive()`): phone landscape or
+  fullscreen. Video fills the screen, `#controls` laid over its bottom edge. Fullscreen always
+  takes the whole page (`documentElement`) so the controls come along; iPhones (no page
+  fullscreen API, only a bare `<video>` without our timeline) get `pseudoFullscreen` = just this
+  layout. All its CSS is scoped under `body.immersive`, not a media query.
 - **Install banner**: `beforeinstallprompt` on Chromium; Share → Add to Home Screen text on iOS.
+  Hidden in the immersive layout (it would cover the controls).
+- **Service worker** fetches the shell with `cache: 'no-cache'` (revalidate), so an update is
+  never masked by a stale HTTP-cache copy.
 
 ## UI conventions
 
 - Material Design 3: use the `--md-*` tokens and existing components (`.btn.filled/.tonal/.text`,
   `.icon-btn`, `.fab`, `.chip`, `.card`, `.video-chip`, `.snackbar`, bottom `.sheet`).
   Icons are Material Symbols Rounded (`<span class="icon">name</span>`).
-- Mobile first: check at ~390 px wide, and phone landscape (~844×390: fullscreen video with
-  `#controls` (transport + timeline) laid over its bottom edge; they auto-hide after 4 s of
-  playback via `body.controls-hidden`, a single tap on the video toggles them). 48 px touch targets, safe-area insets (`--safe-*`), and
+- Mobile first: check at ~390 px wide, phone landscape (~844×390) and fullscreen in both
+  orientations (immersive layout: `#controls` (transport + timeline) laid over the video; they
+  auto-hide after 4 s of playback via `body.controls-hidden`, a single tap on the video toggles
+  them). 48 px touch targets, safe-area insets (`--safe-*`), and
   pointer events that work for touch (pan, pinch-zoom, tap). Desktop gets keyboard shortcuts.
 - Toggle visibility with the `hidden` attribute (CSS forces `display:none`).
 - JS: 2-space indent, no dependencies besides hls.js (CDN). Python: 4-space, keep it in one file.

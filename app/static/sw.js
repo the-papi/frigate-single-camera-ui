@@ -27,7 +27,8 @@ self.addEventListener('fetch', (e) => {
   if (url.origin === location.origin) {
     if (/^\/(api|vod|_ui)\//.test(url.pathname)) return; // live data: straight to network
     e.respondWith(
-      fetch(req)
+      // no-cache: always revalidate (cheap 304), never a stale copy from the HTTP cache after an update
+      fetch(req, { cache: 'no-cache' })
         .then((res) => {
           if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
           return res;

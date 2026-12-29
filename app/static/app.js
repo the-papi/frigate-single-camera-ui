@@ -44,6 +44,9 @@ function dbg(msg) {
 // hour still loading): the video is paused then, but it counts as playing, so a
 // quick next drag / skip keeps playing.
 let playPending = false;
+// A seek from live is waiting for recordings: hold the playhead where it was
+// dropped instead of letting live pull it back to "now" meanwhile.
+let seekPending = false;
 function wantsPlay() { return state.mode === 'live' || !video.paused || playPending; }
 
 const state = {
@@ -276,8 +279,6 @@ function videoToWall(v) {
 
 // --------------------------------------------------------------- playback
 
-const canFullscreen = document.fullscreenEnabled || !!video.webkitEnterFullscreen;
-
 function setMode(mode) {
   state.mode = mode;
   const live = mode === 'live';
@@ -287,7 +288,6 @@ function setMode(mode) {
   $('golive').hidden = live;
   $('speedWrap').hidden = live;
   $('streamWrap').hidden = !live || liveStreams.length < 2;
-  updateFullscreenBtn();
   if (live) {
     hidePreview();
     video.pause();
@@ -298,12 +298,6 @@ function setMode(mode) {
     liveImg.hidden = true;
   }
   updatePlayBtn();
-}
-
-function updateFullscreenBtn() {
-  // iPhones can only fullscreen a <video> element, not the snapshot image
-  const el = state.mode === 'live' ? (liveVideo.hidden ? null : liveVideo) : video;
-  $('fullscreen').hidden = !(document.fullscreenEnabled || (el && el.webkitEnterFullscreen));
 }
 
 // ---- live view
@@ -377,7 +371,6 @@ function stopLive() {
 function showSnapshots() {
   liveImg.hidden = false;
   startSnapshots(liveToken);
-  updateFullscreenBtn();
 }
 
 function startLive() {
@@ -496,8 +489,7 @@ function connectLiveVideo(token, streamName, MS, el, primary) {
     liveImg.hidden = true;  // also stops the snapshot loop
     clearTimeout(snapTimer);
     if (primary && other) closeConn(other); // hand-over done: drop the quick stream
-    updateFullscreenBtn();
-  };
+    };
 }
 
 function concatBuffers(chunks) {
@@ -547,7 +539,7 @@ $('stream').onchange = () => {
 function goLive() {
   if (hls) { hls.destroy(); hls = null; }
   state.win = null;
-  playPending = false;
+  playPending = seekPending = false;
   setMode('live');
   state.cur = now();
 }
@@ -560,10 +552,11 @@ let playSeq = 0; // a newer seek / drag cancels a playAt() still waiting for rec
 async function playAt(t, { autoplay = true, dir = 1, previewEnd = null, prefetch = false } = {}) {
   const cam = state.camera;
   const seq = ++playSeq;
-  if (!prefetch) { state.previewEnd = previewEnd; playPending = autoplay; updatePlayBtn(); }
+  if (!prefetch) { state.previewEnd = previewEnd; playPending = autoplay; seekPending = true; updatePlayBtn(); }
   for (let guard = 0; guard < 24 * 7; guard++) {
     if (t >= now() - 5) {
       if (prefetch) return;
+      seekPending = false;
       if (state.mode === 'live') { state.cur = now(); hidePreview(); } else goLive();
       return;
     }
@@ -573,6 +566,7 @@ async function playAt(t, { autoplay = true, dir = 1, previewEnd = null, prefetch
     try {
       segs = clipSegs(await getHour(cam, hour, isCurrent), hour, hour + HOUR);
     } catch (e) {
+      if (!prefetch && seq === playSeq) seekPending = false;
       if (signedIn) toast(`Failed to load recordings: ${e.message}`, true);
       return;
     }
@@ -594,6 +588,7 @@ async function playAt(t, { autoplay = true, dir = 1, previewEnd = null, prefetch
     if (seg) return loadAndSeek(cam, hour, segs, Math.max(t, seg.s), autoplay, prefetch);
     t = hour + HOUR; // nothing left in this hour, try the next one
   }
+  seekPending = false;
   toast('No recordings found there', true);
 }
 
@@ -659,6 +654,7 @@ const isBuffered = (v) => {
  */
 function loadAndSeek(cam, hour, segs, t, autoplay, prefetch = false) {
   if (!prefetch) {
+    seekPending = false;
     setMode('playback');
     state.cur = t;
     if (hls) hls.config.maxBufferLength = HLS_BUFFER.length; // a prefetched hour now really plays
@@ -769,7 +765,7 @@ function step(sec) {
   playAt(t, { dir: Math.sign(sec), autoplay: wantsPlay() });
 }
 
-const playheadTime = () => (state.mode === 'live' && !scrub ? now() : state.cur);
+const playheadTime = () => (state.mode === 'live' && !scrub && !seekPending ? now() : state.cur);
 
 function updatePlayBtn() {
   const playing = wantsPlay();
@@ -829,7 +825,7 @@ new ResizeObserver(resizeCanvas).observe(canvas);
 // Timeline colors come from the CSS theme tokens (light/dark aware).
 let C = {};
 function readColors() {
-  const cs = getComputedStyle(canvas); // the canvas, so landscape's scoped overrides apply
+  const cs = getComputedStyle(canvas); // the canvas, so the immersive layout's scoped overrides apply
   const g = (n) => cs.getPropertyValue(n).trim();
   C = {
     rec: g('--tl-rec'), motion: g('--md-primary'), label: g('--md-on-surface-variant'),
@@ -986,7 +982,7 @@ function draw() {
 
 let lastDrawnX = null, lastDrawnSec = 0;
 function frame() {
-  if (state.mode === 'live' && !scrub) state.cur = now();
+  if (state.mode === 'live' && !scrub && !seekPending) state.cur = now();
   syncView();
 
   const xp = Math.round((state.cur / span()) * cssW * 2); // redraw once the timeline moved by ½ px
@@ -1471,16 +1467,30 @@ function flashSeek(dir, sec) {
   flashSeek.t = setTimeout(() => (el.hidden = true), 700);
 }
 
-// ---- landscape: controls over the video, hidden after a few seconds of playback
+// ---- immersive: video fills the screen, controls over it, hidden after a few seconds of playback
+//
+// In phone landscape and in fullscreen. Fullscreen takes the whole page so the
+// controls come along; iPhones can't fullscreen a page (only a bare <video>,
+// without our timeline), so there it's just this layout ("pseudo" fullscreen).
 
 const landscape = matchMedia('(orientation: landscape) and (max-height: 500px)');
 const HIDE_CONTROLS_MS = 4000;
 let hideTimer = null;
+let pseudoFullscreen = false;
+const isFullscreen = () => !!document.fullscreenElement || pseudoFullscreen;
+const immersive = () => document.body.classList.contains('immersive');
+
+function updateImmersive() {
+  document.body.classList.toggle('immersive', landscape.matches || isFullscreen());
+  $('fullscreen').firstElementChild.textContent = isFullscreen() ? 'fullscreen_exit' : 'fullscreen';
+  readColors();
+  showControls();
+}
 
 function showControls() {
   document.body.classList.remove('controls-hidden');
   clearTimeout(hideTimer);
-  if (landscape.matches) hideTimer = setTimeout(hideControls, HIDE_CONTROLS_MS);
+  if (immersive()) hideTimer = setTimeout(hideControls, HIDE_CONTROLS_MS);
 }
 
 function hideControls() {
@@ -1491,7 +1501,7 @@ function hideControls() {
 }
 
 function toggleControls() {
-  if (document.body.classList.contains('controls-hidden') || !landscape.matches) showControls();
+  if (document.body.classList.contains('controls-hidden') || !immersive()) showControls();
   else { clearTimeout(hideTimer); document.body.classList.add('controls-hidden'); }
 }
 
@@ -1499,7 +1509,9 @@ function toggleControls() {
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#stage')) showControls(); }, true);
 document.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') showControls(); });
 video.addEventListener('play', showControls);
-landscape.addEventListener('change', () => { readColors(); showControls(); });
+landscape.addEventListener('change', updateImmersive);
+document.addEventListener('fullscreenchange', updateImmersive);
+updateImmersive();
 
 // --------------------------------------------------------------- controls
 
@@ -1515,18 +1527,10 @@ $('speed').onchange = (e) => {
 };
 $('fullscreen').onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen();
-  else if (document.fullscreenEnabled) {
-    // landscape: the whole page, so the controls over the video come along
-    (landscape.matches ? document.documentElement : $('player')).requestFullscreen().catch(() => {});
-  }
-  else {
-    const el = state.mode === 'live' ? liveVideo : video; // iPhone: only <video> can go fullscreen
-    if (!el.hidden && el.webkitEnterFullscreen) el.webkitEnterFullscreen();
-  }
+  else if (pseudoFullscreen) { pseudoFullscreen = false; updateImmersive(); }
+  else if (document.fullscreenEnabled) document.documentElement.requestFullscreen().catch(() => {});
+  else { pseudoFullscreen = true; updateImmersive(); }
 };
-document.addEventListener('fullscreenchange', () => {
-  $('fullscreen').firstElementChild.textContent = document.fullscreenElement ? 'fullscreen_exit' : 'fullscreen';
-});
 
 document.addEventListener('keydown', (e) => {
   if (!signedIn || e.target.matches('input, select, textarea')) return;

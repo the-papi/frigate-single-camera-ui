@@ -142,7 +142,6 @@ button, a, select, canvas, .chip { touch-action: manipulation; -webkit-user-sele
 .seek-flash.left { left: 0; border-radius: 0 50% 50% 0 / 0 50% 50% 0; }
 .seek-flash.right { right: 0; border-radius: 50% 0 0 50% / 50% 0 0 50%; }
 @keyframes seek-flash { 0% { opacity: 0; } 15% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
-.player:fullscreen { border-radius: 0; max-height: none; }
 .overlay {
   position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 8px;
   padding: 12px; pointer-events: none;
@@ -375,55 +374,59 @@ a.btn { text-decoration: none; }
   #recBtn .icon { margin: 0; }
 }
 
-/* phone in landscape: fullscreen video, controls over its bottom edge (auto-hide, see app.js) */
+/* immersive (phone landscape, or fullscreen; body class set in app.js): video fills the
+   screen, controls over its bottom edge (auto-hide, see app.js) */
 .controls { display: flex; flex-direction: column; gap: 12px; }
-@media (orientation: landscape) and (max-height: 500px) {
-  :root { --tl-h: 52px; --bar-h: 56px; }
-  .top-app-bar { display: none; }
-  .layout { padding: 0; max-width: none; height: 100svh; }
-  .player {
-    position: fixed; inset: 0; width: auto; height: auto; max-height: none; aspect-ratio: auto;
-    margin: 0; border-radius: 0;
-  }
-  /* dark scrim behind the controls */
-  .player::before {
-    content: ""; position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; pointer-events: none;
-    height: calc(var(--safe-b) + var(--tl-h) + var(--bar-h) + 48px);
-    background: linear-gradient(transparent, rgba(0, 0, 0, .75) 45%);
-  }
-  .overlay { z-index: 2; }
-  .overlay.top { padding: calc(8px + var(--safe-t)) calc(12px + var(--safe-r)) 8px calc(12px + var(--safe-l)); }
-  /* clock + quality/speed chips sit on both sides of the transport row */
-  .overlay.bottom {
-    bottom: calc(var(--safe-b) + 6px + var(--tl-h) + 4px); height: var(--bar-h);
-    padding: 0 calc(12px + var(--safe-r)) 0 calc(12px + var(--safe-l));
-  }
-  .controls {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; gap: 4px; pointer-events: none;
-    padding: 0 calc(12px + var(--safe-r)) calc(6px + var(--safe-b)) calc(12px + var(--safe-l));
-    /* always light-on-dark over the video */
-    color-scheme: dark;
-    --md-primary: #ffb77c; --md-error: #ffb4ab; --md-on-surface-variant: #efe0d6; --md-outline: #9f8d83;
-    --md-inverse-surface: #efe0d6; --md-inverse-on-surface: #382f28;
-    --tl-bg: rgba(255, 255, 255, .10); --tl-rec: rgba(200, 202, 148, .30);
-    --tl-grid: rgba(255, 255, 255, .14); --tl-grid-strong: rgba(255, 255, 255, .4); --tl-future: rgba(255, 255, 255, .04);
-  }
-  .transport { height: var(--bar-h); gap: 4px; justify-content: center; flex-wrap: nowrap; pointer-events: none; }
-  .transport > *, .timeline-card { pointer-events: auto; }
-  .transport .divider { display: none; }
-  #recBtn { width: 48px; height: 48px; padding: 0; }
-  #recBtn .lbl { display: none; }
-  #recBtn .icon { margin: 0; }
-  .timeline-card { background: none; padding: 0; margin: 0; }
-  .timeline-head, .timeline-card .hints { display: none !important; }
-  #timeline { height: var(--tl-h); }
-
-  .overlay, .controls, .player::before { transition: opacity .25s; }
-  body.controls-hidden .overlay, body.controls-hidden .controls, body.controls-hidden .player::before {
-    opacity: 0;
-  }
-  body.controls-hidden .overlay > *, body.controls-hidden .controls * { pointer-events: none !important; }
+body.immersive { --tl-h: 52px; --bar-h: 56px; }
+body.immersive .top-app-bar { display: none; }
+body.immersive .layout { padding: 0; max-width: none; height: 100svh; }
+body.immersive .player {
+  position: fixed; inset: 0; width: auto; height: auto; max-height: none; aspect-ratio: auto;
+  margin: 0; border-radius: 0;
 }
+/* dark scrim behind the controls */
+body.immersive .player::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; pointer-events: none;
+  height: calc(var(--safe-b) + var(--tl-h) + var(--bar-h) + 48px);
+  background: linear-gradient(transparent, rgba(0, 0, 0, .75) 45%);
+}
+body.immersive .overlay { z-index: 2; }
+body.immersive .overlay.top { padding: calc(8px + var(--safe-t)) calc(12px + var(--safe-r)) 8px calc(12px + var(--safe-l)); }
+/* clock + quality/speed chips sit on both sides of the transport row */
+body.immersive .overlay.bottom {
+  bottom: calc(var(--safe-b) + 6px + var(--tl-h) + 4px); height: var(--bar-h);
+  padding: 0 calc(12px + var(--safe-r)) 0 calc(12px + var(--safe-l));
+}
+body.immersive .controls {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; gap: 4px; pointer-events: none;
+  padding: 0 calc(12px + var(--safe-r)) calc(6px + var(--safe-b)) calc(12px + var(--safe-l));
+  /* always light-on-dark over the video */
+  color-scheme: dark;
+  --md-primary: #ffb77c; --md-error: #ffb4ab; --md-on-surface-variant: #efe0d6; --md-outline: #9f8d83;
+  --md-inverse-surface: #efe0d6; --md-inverse-on-surface: #382f28;
+  --tl-bg: rgba(255, 255, 255, .10); --tl-rec: rgba(200, 202, 148, .30);
+  --tl-grid: rgba(255, 255, 255, .14); --tl-grid-strong: rgba(255, 255, 255, .4); --tl-future: rgba(255, 255, 255, .04);
+}
+body.immersive .transport { height: var(--bar-h); gap: 4px; justify-content: center; flex-wrap: nowrap; pointer-events: none; }
+body.immersive .transport > *, body.immersive .timeline-card { pointer-events: auto; }
+body.immersive .transport .divider { display: none; }
+body.immersive #recBtn { width: 48px; height: 48px; padding: 0; }
+body.immersive #recBtn .lbl { display: none; }
+body.immersive #recBtn .icon { margin: 0; }
+body.immersive .timeline-card { background: none; padding: 0; margin: 0; }
+body.immersive .timeline-head, body.immersive .timeline-card .hints { display: none !important; }
+body.immersive #timeline { height: var(--tl-h); }
+/* portrait fullscreen is too narrow for chips beside the transport row: put them above it */
+@media (orientation: portrait) {
+  body.immersive .overlay.bottom { bottom: calc(var(--safe-b) + 6px + var(--tl-h) + 4px + var(--bar-h)); }
+  body.immersive .player::before { height: calc(var(--safe-b) + var(--tl-h) + 2 * var(--bar-h) + 48px); }
+}
+
+body.immersive .overlay, body.immersive .controls, body.immersive .player::before { transition: opacity .25s; }
+body.immersive.controls-hidden .overlay, body.immersive.controls-hidden .controls, body.immersive.controls-hidden .player::before {
+  opacity: 0;
+}
+body.immersive.controls-hidden .overlay > *, body.immersive.controls-hidden .controls * { pointer-events: none !important; }
 
 /* installed (standalone) app */
 @media (display-mode: standalone) {
@@ -489,6 +492,8 @@ a.btn { text-decoration: none; }
   border-radius: var(--shape-l); box-shadow: var(--elev-3);
   animation: snack-in .25s ease-out;
 }
+/* it would cover the controls laid over the video; it shows again in the normal layout */
+body.immersive .install-banner { display: none; }
 .install-icon { width: 44px; height: 44px; border-radius: 12px; flex: none; }
 .install-text { flex: 1; min-width: 0; }
 .install-title { font-size: 15px; font-weight: 500; line-height: 20px; }
