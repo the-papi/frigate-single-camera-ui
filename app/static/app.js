@@ -40,6 +40,12 @@ function dbg(msg) {
   if (dbgLines.length > 16) dbgLines.shift();
 }
 
+// A seek that should play but hasn't called video.play() yet (recordings or the
+// hour still loading): the video is paused then, but it counts as playing, so a
+// quick next drag / skip keeps playing.
+let playPending = false;
+function wantsPlay() { return state.mode === 'live' || !video.paused || playPending; }
+
 const state = {
   camera: null,
   mode: 'live',               // 'live' | 'playback'
@@ -541,6 +547,7 @@ $('stream').onchange = () => {
 function goLive() {
   if (hls) { hls.destroy(); hls = null; }
   state.win = null;
+  playPending = false;
   setMode('live');
   state.cur = now();
 }
@@ -553,7 +560,7 @@ let playSeq = 0; // a newer seek / drag cancels a playAt() still waiting for rec
 async function playAt(t, { autoplay = true, dir = 1, previewEnd = null, prefetch = false } = {}) {
   const cam = state.camera;
   const seq = ++playSeq;
-  if (!prefetch) state.previewEnd = previewEnd;
+  if (!prefetch) { state.previewEnd = previewEnd; playPending = autoplay; updatePlayBtn(); }
   for (let guard = 0; guard < 24 * 7; guard++) {
     if (t >= now() - 5) {
       if (prefetch) return;
@@ -570,6 +577,7 @@ async function playAt(t, { autoplay = true, dir = 1, previewEnd = null, prefetch
       return;
     }
     if (cam !== state.camera || seq !== playSeq || (scrub && !prefetch)) return;
+    if (!prefetch) autoplay = playPending; // play / pause may have been pressed meanwhile
 
     if (dir < 0) {
       // Last segment starting before t; if t is in a gap after it, jump near its end.
@@ -670,7 +678,7 @@ function loadAndSeek(cam, hour, segs, t, autoplay, prefetch = false) {
     video.currentTime = pos; // reported right away once loaded
     w.startPos = pos;
     w.ready = true;
-    if (autoplay && !prefetch) video.play().catch(() => {});
+    if (autoplay && !prefetch) { playPending = false; video.play().catch(() => {}); }
     return;
   }
 
@@ -689,7 +697,7 @@ function loadAndSeek(cam, hour, segs, t, autoplay, prefetch = false) {
     win.loaded = true;
     video.currentTime = win.startPos; // may have been retargeted while loading
     video.playbackRate = state.rate;
-    if (win.autoplay) video.play().catch(() => {});
+    if (win.autoplay) { playPending = false; video.play().catch(() => {}); }
   };
 
   // iPhone / iPad: Safari's native HLS player starts faster and stalls less than
@@ -743,18 +751,28 @@ function togglePlay() {
     playAt(now() - 30, { dir: -1, autoplay: false });
     return;
   }
-  if (video.paused) video.play().catch(() => {}); else video.pause();
+  const w = state.win;
+  if (wantsPlay()) {
+    playPending = false;
+    if (w) w.autoplay = false;
+    video.pause();
+  } else if (w && !w.loaded) { // still loading: start playing once it's there
+    w.autoplay = playPending = true;
+  } else {
+    video.play().catch(() => {});
+  }
+  updatePlayBtn();
 }
 
 function step(sec) {
   const t = playheadTime() + sec;
-  playAt(t, { dir: Math.sign(sec), autoplay: state.mode === 'live' || !video.paused });
+  playAt(t, { dir: Math.sign(sec), autoplay: wantsPlay() });
 }
 
 const playheadTime = () => (state.mode === 'live' && !scrub ? now() : state.cur);
 
 function updatePlayBtn() {
-  const playing = state.mode === 'live' || !video.paused;
+  const playing = wantsPlay();
   $('play').firstElementChild.textContent = playing ? 'pause' : 'play_arrow';
 }
 
@@ -1002,7 +1020,7 @@ const pointers = new Map();
 
 function scrubStart() {
   if (scrub) return;
-  scrub = { wasPlaying: state.mode === 'live' || !video.paused, seekAt: 0 };
+  scrub = { wasPlaying: wantsPlay(), seekAt: 0 };
   playSeq++;
   if (state.mode === 'playback') video.pause();
 }
@@ -1125,7 +1143,7 @@ function startRecording() {
   $('recBadge').hidden = false;
   $('player').classList.add('recording');
   updateRecUI();
-  if (state.mode === 'playback' && video.paused) video.play().catch(() => {});
+  if (state.mode === 'playback' && !wantsPlay()) video.play().catch(() => {});
 }
 
 function updateRecUI() {
@@ -1428,7 +1446,7 @@ function onVideoTap(p) {
   if (lastTap && t - lastTap.t < 300 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 80) {
     lastTap = null;
     if (dir > 0 && state.mode === 'live') return; // nothing to skip to
-    burst = { dir, n: 1, base: playheadTime(), autoplay: state.mode === 'live' || !video.paused, until: t + 700 };
+    burst = { dir, n: 1, base: playheadTime(), autoplay: wantsPlay(), until: t + 700 };
     burstSkip();
     return;
   }
